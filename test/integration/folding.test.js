@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const dedent = require("dedent");
 
 function getDisplayText(editor) {
@@ -17,7 +19,7 @@ describe("JavaScript folding (Tree-sitter)", () => {
   async function expectToFoldInto(unfoldedText, foldedText, { rowNumberToFold = 0 } = {}) {
     await setTextAndWaitForUpdate(unfoldedText);
     await editor.foldBufferRow(rowNumberToFold);
-    expect(getDisplayText(editor)).toBe(foldedText);
+    assert.equal(getDisplayText(editor), foldedText);
   }
 
   beforeEach(async () => {
@@ -93,18 +95,24 @@ describe("JavaScript folding (Tree-sitter)", () => {
     `);
 
     await editor.foldBufferRow(0);
-    expect(getDisplayText(editor)).toBe(dedent`
+    assert.equal(
+      getDisplayText(editor),
+      dedent`
       function foo(…
       ) {
         qux;
       }
-    `);
+    `,
+    );
 
     await editor.foldBufferRow(4);
-    expect(getDisplayText(editor)).toBe(dedent`
+    assert.equal(
+      getDisplayText(editor),
+      dedent`
       function foo(…
       ) {…}
-    `);
+    `,
+    );
   });
 
   it("folds an argument list whose last argument starts on the closing row", async () => {
@@ -130,13 +138,16 @@ describe("JavaScript folding (Tree-sitter)", () => {
     `);
 
     await editor.foldBufferRow(1);
-    expect(getDisplayText(editor)).toBe(dedent`
+    assert.equal(
+      getDisplayText(editor),
+      dedent`
       class A {
         getB (c,…) {
           return this.f(g);
         }
       }
-    `);
+    `,
+    );
   });
 
   it("keeps `if`/`else` folds out of each other's way", async () => {
@@ -152,12 +163,15 @@ describe("JavaScript folding (Tree-sitter)", () => {
 
     await editor.foldBufferRow(0);
     await editor.foldBufferRow(2);
-    expect(getDisplayText(editor)).toBe(dedent`
+    assert.equal(
+      getDisplayText(editor),
+      dedent`
       if (a) {…
       } else if (c) {…
       } else {
         e;
       }
-    `);
+    `,
+    );
   });
 });

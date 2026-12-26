@@ -1,11 +1,12 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("JavaScript native console method scopes", () => {
   let editor;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      spyOn(lumine.shell, method).and.resolveTo();
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+      t.mock.method(lumine.shell, method, async () => {});
+    t.mock.method(lumine.application, "openWindow", async () => {});
     const pack = await lumine.packages.activatePackage("language-javascript");
     await pack.resourceLoadPromise;
     editor = await lumine.workspace.open();
@@ -16,22 +17,22 @@ describe("JavaScript native console method scopes", () => {
 
   async function scopesFor(method) {
     editor.setText(`console.${method}();\n`);
-    expect(await editor.whenGrammarSettled()).toBeTrue();
+    assert.equal(await editor.whenGrammarSettled(), true);
     const root = editor.getSyntaxNodeAtBufferPosition([0, 0], (node) => !node.parent);
-    expect(root.hasError).toBeFalse();
+    assert.equal(root.hasError, false);
     return editor.scopeDescriptorForBufferPosition([0, 9]).getScopesArray();
   }
 
   it("recognizes group, groupEnd and info as separate built-in console methods", async () => {
     for (const method of ["group", "groupEnd", "info"])
-      expect(await scopesFor(method)).toContain("support.function.builtin.console.js");
+      assert.ok((await scopesFor(method)).includes("support.function.builtin.console.js"));
   });
 
   it("does not recognize a groupinfo concatenation as a built-in method", async () => {
-    expect(await scopesFor("groupinfo")).not.toContain("support.function.builtin.console.js");
+    assert.ok(!(await scopesFor("groupinfo")).includes("support.function.builtin.console.js"));
   });
 
   it("retains the ordinary log built-in scope", async () => {
-    expect(await scopesFor("log")).toContain("support.function.builtin.console.js");
+    assert.ok((await scopesFor("log")).includes("support.function.builtin.console.js"));
   });
 });

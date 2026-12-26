@@ -1,10 +1,12 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 describe("language-javascript conservative indentation", () => {
   let editor;
 
   beforeEach(async () => {
-    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, ".."));
+    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, "../.."));
     for (const grammar of pack.grammars) {
       if (grammar.queryPaths?.indentsQuery) await grammar.getQuery("indentsQuery");
     }
@@ -17,7 +19,7 @@ describe("language-javascript conservative indentation", () => {
 
   async function setText(source) {
     editor.setText(source);
-    expect(await editor.whenGrammarSettled()).toBe(true);
+    assert.equal(await editor.whenGrammarSettled(), true);
   }
 
   async function enter(source, expected, row = 0) {
@@ -25,10 +27,8 @@ describe("language-javascript conservative indentation", () => {
     editor.setCursorBufferPosition([row, Infinity]);
     editor.insertText("\n", { autoIndent: true, autoIndentNewline: true });
     await editor.whenGrammarSettled();
-    expect(editor.lineTextForBufferRow(row + 1))
-      .withContext(source)
-      .toBe(" ".repeat(expected));
-    expect(editor.getCursorBufferPosition().column).withContext(source).toBe(expected);
+    assert.equal(editor.lineTextForBufferRow(row + 1), " ".repeat(expected), source);
+    assert.equal(editor.getCursorBufferPosition().column, expected, source);
   }
 
   it("keeps ambiguous continuations at the current indentation by default", async () => {
@@ -57,7 +57,7 @@ describe("language-javascript conservative indentation", () => {
   it("keeps a brace on its own line aligned with the conditional", async () => {
     await setText("if (ready)\n{\nrun();\n}");
     await editor.autoIndentBufferRows(0, 3);
-    expect(editor.getText()).toBe("if (ready)\n{\n  run();\n}");
+    assert.equal(editor.getText(), "if (ready)\n{\n  run();\n}");
   });
 
   it("keeps unfinished template text separate from recovered code delimiters", async () => {
@@ -94,7 +94,7 @@ describe("language-javascript conservative indentation", () => {
         await editor.insertText(character, { autoIndent: true, autoDecreaseIndent: true });
         await editor.whenGrammarSettled();
       }
-      expect(editor.lineTextForBufferRow(row)).toBe(expected);
+      assert.equal(editor.lineTextForBufferRow(row), expected);
     }
   });
 
@@ -102,7 +102,7 @@ describe("language-javascript conservative indentation", () => {
     await enter("function run() {", 2);
     editor.insertText("}", { autoIndent: true, autoDecreaseIndent: true });
     await editor.whenGrammarSettled();
-    expect(editor.lineTextForBufferRow(1)).toBe("}");
+    assert.equal(editor.lineTextForBufferRow(1), "}");
   });
 
   it("keeps speculative indentation available as an explicit preference", async () => {
@@ -121,7 +121,7 @@ describe("language-javascript conservative indentation", () => {
     const before = editor.getText().split("\n");
     await editor.autoIndentBufferRows(0, editor.getLastBufferRow());
     for (const row of [2, 3, 4, 6, 7]) {
-      expect(editor.lineTextForBufferRow(row)).withContext(String(row)).toBe(before[row]);
+      assert.equal(editor.lineTextForBufferRow(row), before[row], String(row));
     }
   });
 });

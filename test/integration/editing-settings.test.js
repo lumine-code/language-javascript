@@ -1,11 +1,12 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 describe("javascript editing settings", () => {
   let editor;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, ".."));
+    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, "../.."));
     await pack.resourceLoadPromise;
     editor = await lumine.workspace.open();
     editor.setGrammar(lumine.grammars.grammarForScopeName("source.js"));
@@ -17,7 +18,7 @@ describe("javascript editing settings", () => {
 
   async function setText(text) {
     editor.setText(text);
-    expect(await editor.whenGrammarSettled()).toBe(true);
+    assert.equal(await editor.whenGrammarSettled(), true);
   }
 
   it("selects private names together with their identifier prefix", async () => {
@@ -26,7 +27,7 @@ describe("javascript editing settings", () => {
       editor.getBuffer().positionForCharacterIndex(editor.getText().indexOf("privateName") + 1),
     );
     editor.selectWordsContainingCursors();
-    expect(editor.getSelectedText()).toBe("#privateName");
+    assert.equal(editor.getSelectedText(), "#privateName");
   });
 
   it("keeps explicit user word-boundary overrides authoritative", async () => {
@@ -37,7 +38,7 @@ describe("javascript editing settings", () => {
         editor.getBuffer().positionForCharacterIndex(editor.getText().indexOf("value") + 1),
       );
       editor.selectWordsContainingCursors();
-      expect(editor.getSelectedText()).toBe("value");
+      assert.equal(editor.getSelectedText(), "value");
     } finally {
       lumine.config.unset("editor.nonWordCharacters", { scopeSelector: ".source.js" });
     }
@@ -50,14 +51,14 @@ describe("javascript editing settings", () => {
       await setText(source);
       editor.setCursorBufferPosition([2, 4]);
       const delimiters = await editor.getCommentDelimitersForBufferPosition([2, 4]);
-      expect(delimiters.line).toBeUndefined();
-      expect(delimiters.block).toEqual(["{/*", "*/}"]);
+      assert.equal(delimiters.line, undefined);
+      assert.deepEqual(delimiters.block, ["{/*", "*/}"]);
       await editor.toggleLineCommentsInSelection();
       await editor.whenGrammarSettled();
-      expect(editor.lineTextForBufferRow(2).trim()).toMatch(/^\{\/\*/);
-      expect(editor.languageMode.tree.rootNode.hasError).toBe(false);
+      assert.match(editor.lineTextForBufferRow(2).trim(), /^\{\/\*/);
+      assert.equal(editor.languageMode.tree.rootNode.hasError, false);
       await editor.toggleLineCommentsInSelection();
-      expect(editor.getText()).toBe(source);
+      assert.equal(editor.getText(), source);
     }
   });
 
@@ -67,14 +68,14 @@ describe("javascript editing settings", () => {
     await setText(source);
     editor.setCursorBufferPosition([2, 6]);
     const delimiters = await editor.getCommentDelimitersForBufferPosition([2, 6]);
-    expect(delimiters.line).toBe("//");
-    expect(delimiters.block).toEqual(["/*", "*/"]);
+    assert.equal(delimiters.line, "//");
+    assert.deepEqual(delimiters.block, ["/*", "*/"]);
     await editor.toggleLineCommentsInSelection();
     await editor.whenGrammarSettled();
-    expect(editor.lineTextForBufferRow(2)).toBe("    // value");
-    expect(editor.languageMode.tree.rootNode.hasError).toBe(false);
+    assert.equal(editor.lineTextForBufferRow(2), "    // value");
+    assert.equal(editor.languageMode.tree.rootNode.hasError, false);
     await editor.toggleLineCommentsInSelection();
-    expect(editor.getText()).toBe(source);
+    assert.equal(editor.getText(), source);
   });
 
   it("recognizes real node shebangs without claiming TypeScript runner names", async () => {
@@ -91,10 +92,12 @@ describe("javascript editing settings", () => {
       "#!/usr/bin/env node.exe",
       "#!/usr/bin/env -S node.exe --test",
     ]) {
-      expect(lumine.grammars.grammarMatchesPrefix(grammar, text)).withContext(text).toBe(true);
-      expect(lumine.grammars.selectGrammar("extensionless-runner", text).scopeName)
-        .withContext(text)
-        .toBe("source.js");
+      assert.equal(lumine.grammars.grammarMatchesPrefix(grammar, text), true, text);
+      assert.equal(
+        lumine.grammars.selectGrammar("extensionless-runner", text).scopeName,
+        "source.js",
+        text,
+      );
     }
     for (const text of [
       "#!/usr/bin/env ts-node\nrun()",
@@ -109,20 +112,23 @@ describe("javascript editing settings", () => {
       "#!/usr/bin/env bun.exe",
       "#!/usr/bin/env deno.exe",
     ]) {
-      expect(lumine.grammars.grammarMatchesPrefix(grammar, text)).withContext(text).toBe(false);
-      expect(lumine.grammars.selectGrammar("extensionless-runner", text).scopeName)
-        .withContext(text)
-        .not.toBe("source.js");
+      assert.equal(lumine.grammars.grammarMatchesPrefix(grammar, text), false, text);
+      assert.notEqual(
+        lumine.grammars.selectGrammar("extensionless-runner", text).scopeName,
+        "source.js",
+        text,
+      );
     }
   });
 
   it("preserves filename and explicit user associations independently of shebang arguments", async () => {
     const text = "#!/usr/bin/python /tmp/node";
-    expect(lumine.grammars.selectGrammar("explicit.js", text).scopeName).toBe("source.js");
+    assert.equal(lumine.grammars.selectGrammar("explicit.js", text).scopeName, "source.js");
     const previous = lumine.config.get("core.customFileTypes");
     lumine.config.set("core.customFileTypes", { ...previous, "source.js": ["user-runner"] });
     try {
-      expect(lumine.grammars.selectGrammar("explicit.user-runner", text).scopeName).toBe(
+      assert.equal(
+        lumine.grammars.selectGrammar("explicit.user-runner", text).scopeName,
         "source.js",
       );
     } finally {
@@ -137,15 +143,15 @@ describe("javascript editing settings", () => {
       await setText(source);
       editor.setCursorBufferPosition([2, 5]);
       const scopes = editor.scopeDescriptorForBufferPosition([2, 5]).getScopesArray();
-      expect(scopes).toContain("meta.embedded.code.jsx.js");
-      if (value === "Infinity") expect(scopes).toContain("constant.language.infinity.js");
-      expect((await editor.getCommentDelimitersForBufferPosition([2, 5])).line).toBe("//");
+      assert.ok(scopes.includes("meta.embedded.code.jsx.js"));
+      if (value === "Infinity") assert.ok(scopes.includes("constant.language.infinity.js"));
+      assert.equal((await editor.getCommentDelimitersForBufferPosition([2, 5])).line, "//");
       await editor.toggleLineCommentsInSelection();
       await editor.whenGrammarSettled();
-      expect(editor.lineTextForBufferRow(2)).toBe(`    // ${value}`);
-      expect(editor.languageMode.tree.rootNode.hasError).toBe(false);
+      assert.equal(editor.lineTextForBufferRow(2), `    // ${value}`);
+      assert.equal(editor.languageMode.tree.rootNode.hasError, false);
       await editor.toggleLineCommentsInSelection();
-      expect(editor.getText()).toBe(source);
+      assert.equal(editor.getText(), source);
     }
   });
 
@@ -164,7 +170,7 @@ describe("javascript editing settings", () => {
       await setText("");
       await editor.insertText(typed);
       await editor.whenGrammarSettled();
-      expect(editor.getText()).withContext(typed).toBe(expected);
+      assert.equal(editor.getText(), expected, typed);
     }
   });
 });

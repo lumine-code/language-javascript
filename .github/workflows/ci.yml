@@ -32,7 +32,7 @@ jobs:
         run: npm run format:check
 
   integration:
-    # Run the Jasmine spec suite inside a real Lumine build; the specs exercise
+    # Run Node integration tests inside a real Lumine build; the specs exercise
     # the editor runtime (text editors, modal panels, and command dispatch).
     name: Lumine integration specs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -46,7 +46,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true"
       TEMP: ${{ github.workspace }}/javascript-spec-tmp
       TMP: ${{ github.workspace }}/javascript-spec-tmp
@@ -94,14 +93,14 @@ jobs:
       - name: Install spec dependency packages
         working-directory: lumine
         run: node script/install-spec-packages.js --package ../language-javascript --home "$RUNNER_TEMP/lumine-home" --github-env "$GITHUB_ENV"
-      - name: Run the Jasmine spec suite
+      - name: Run Node integration tests
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run --auto-servernum npm start -- --test ../language-javascript/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../language-javascript/test/integration
           else
-            npm start -- --test ../language-javascript/spec
+            node script/test-renderer.js ../language-javascript/test/integration
           fi
       - name: Validate injection policies with worker syntax
         working-directory: lumine
@@ -110,7 +109,7 @@ jobs:
           LUMINE_SYNTAX_EXECUTION: worker
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run --auto-servernum npm start -- --test ../language-javascript/spec/content-edit-policy-spec.js
+            xvfb-run --auto-servernum node script/test-renderer.js ../language-javascript/test/integration/content-edit-policy.test.js
           else
-            npm start -- --test ../language-javascript/spec/content-edit-policy-spec.js
+            node script/test-renderer.js ../language-javascript/test/integration/content-edit-policy.test.js
           fi

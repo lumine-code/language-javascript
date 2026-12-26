@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
 describe("JavaScript symbol queries", () => {
@@ -5,7 +7,7 @@ describe("JavaScript symbol queries", () => {
   let editor;
 
   beforeEach(async () => {
-    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, ".."));
+    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, "../.."));
     grammar = pack.grammars.find(({ scopeName }) => scopeName === "source.js");
   });
 
@@ -17,7 +19,7 @@ describe("JavaScript symbol queries", () => {
     editor.setText(text);
     await editor.whenGrammarSettled();
     const root = editor.getSyntaxNodeAtBufferPosition([0, 0], (node) => !node.parent);
-    expect(root.hasError).toBe(false);
+    assert.equal(root.hasError, false);
     const groups = await editor.getGrammarQueryCaptureGroups("tagsQuery");
     return groups.find((group) => group.grammar === grammar).captures;
   }
@@ -40,33 +42,40 @@ describe("JavaScript symbol queries", () => {
         "called(); receiver.member(); new Constructed();",
       ].join("\n"),
     );
-    expect(result.filter(({ name }) => name === "name").map(({ node }) => node.text)).toEqual([
-      "Example",
-      "method",
-      "declared",
-      "generated",
-      "arrow",
-      "expression",
-      "internal",
-      "called",
-      "member",
-      "Constructed",
-    ]);
-    expect(
+    assert.deepEqual(
+      result.filter(({ name }) => name === "name").map(({ node }) => node.text),
+      [
+        "Example",
+        "method",
+        "declared",
+        "generated",
+        "arrow",
+        "expression",
+        "internal",
+        "called",
+        "member",
+        "Constructed",
+      ],
+    );
+    assert.deepEqual(
       result.filter(({ name }) => name.startsWith("definition.")).map(({ name }) => name),
-    ).toEqual([
-      "definition.class",
-      "definition.method",
-      "definition.function",
-      "definition.function",
-      "definition.function",
-      "definition.function",
-      "definition.function",
-    ]);
+      [
+        "definition.class",
+        "definition.method",
+        "definition.function",
+        "definition.function",
+        "definition.function",
+        "definition.function",
+        "definition.function",
+      ],
+    );
     const method = result.find(({ name }) => name === "definition.method");
-    expect(method.setProperties["symbol.contextNode"]).toBe("parent.parent.parent.firstNamedChild");
-    expect(result.filter(({ name }) => name === "reference.call").length).toBe(2);
-    expect(result.filter(({ name }) => name === "reference.class").length).toBe(1);
+    assert.equal(
+      method.setProperties["symbol.contextNode"],
+      "parent.parent.parent.firstNamedChild",
+    );
+    assert.equal(result.filter(({ name }) => name === "reference.call").length, 2);
+    assert.equal(result.filter(({ name }) => name === "reference.class").length, 1);
   });
 
   it("returns no captures for a comment tile before a distant declaration", async () => {
@@ -76,19 +85,23 @@ describe("JavaScript symbol queries", () => {
     const parser = grammar.createParser(language);
     const tree = await parser.parse(source);
     try {
-      expect(tree.rootNode.hasError).toBe(false);
-      expect(
+      assert.equal(tree.rootNode.hasError, false);
+      assert.deepEqual(
         query.captures(tree.rootNode, {
           startPosition: { row: 1500, column: 0 },
           endPosition: { row: 1506, column: 0 },
         }),
-      ).toEqual([]);
-      expect(query.didExceedMatchLimit()).toBe(false);
+        [],
+      );
+      assert.equal(query.didExceedMatchLimit(), false);
     } finally {
       parser.close();
     }
     const result = await captures(source);
-    expect(result.map(({ name }) => name)).toEqual(["definition.function", "name"]);
-    expect(result.find(({ name }) => name === "name").node.text).toBe("value");
+    assert.deepEqual(
+      result.map(({ name }) => name),
+      ["definition.function", "name"],
+    );
+    assert.equal(result.find(({ name }) => name === "name").node.text, "value");
   });
 });
