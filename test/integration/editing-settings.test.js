@@ -78,7 +78,7 @@ describe("javascript editing settings", () => {
     assert.equal(editor.getText(), source);
   });
 
-  it("recognizes real node shebangs without claiming TypeScript runner names", async () => {
+  it("recognizes real node shebangs without claiming TypeScript runner names", () => {
     const grammar = editor.getGrammar();
     for (const text of [
       "#!/usr/bin/node",
@@ -121,7 +121,7 @@ describe("javascript editing settings", () => {
     }
   });
 
-  it("preserves filename and explicit user associations independently of shebang arguments", async () => {
+  it("preserves filename and explicit user associations independently of shebang arguments", () => {
     const text = "#!/usr/bin/python /tmp/node";
     assert.equal(lumine.grammars.selectGrammar("explicit.js", text).scopeName, "source.js");
     const previous = lumine.config.get("core.customFileTypes");
