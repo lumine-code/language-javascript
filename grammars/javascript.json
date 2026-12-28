@@ -15,11 +15,14 @@
     "tagsQuery": "javascript-tags.scm",
     "tagsQuerySupportsLocalPath": true,
     "injectionsQuery": "javascript-injections.scm",
-    // Outside templates the only word triggers in javascript-indents.scm
-    // are switch labels. Braceless conditionals can match whole expressions.
+    // Outside complete templates only switch labels can reindent rows
+    // starting with a word, including when typing punctuation after it.
+    // Braceless conditionals can match whole expressions.
     "wordIndentation": {
       "triggers": ["case", "default"],
       "excludeCharacter": "`",
+      "excludeNodeType": "template_string",
+      "allowAfterWord": true,
       "disabledBy": "language-javascript.indentation.indentAfterBracelessIf"
     },
     "contentEditPolicies": {

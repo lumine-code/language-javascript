@@ -119,6 +119,18 @@ describe("language-javascript conservative indentation", () => {
     }
   });
 
+  it("keeps indented expressions next to a tagged template and respects its delimiters", async () => {
+    const prefix = "const color = css`body { color: red; }`;\nfunction show() {\n      result";
+    await setText(prefix + "\n}");
+    editor.setCursorBufferPosition([2, Infinity]);
+    const expression = " = data.items[0] + call('ok');";
+    for (const token of [" = ", "data", ".", "items", "[", "0", "]", " + ", "call", "('ok');"]) {
+      await editor.insertText(token, { autoDecreaseIndent: true });
+    }
+    await editor.whenGrammarSettled();
+    assert.equal(editor.getText(), prefix + expression + "\n}");
+  });
+
   it("keeps speculative indentation available as an explicit preference", async () => {
     lumine.config.set("language-javascript.indentation.indentAfterBracelessIf", true);
     try {
