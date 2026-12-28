@@ -60,6 +60,17 @@ describe("language-javascript conservative indentation", () => {
     assert.equal(editor.getText(), "if (ready)\n{\n  run();\n}");
   });
 
+  it("uses the same function indentation with or without embedded-language delimiters", async () => {
+    for (const prefix of [
+      "// comment",
+      "/** API */",
+      "const value = `template`;",
+      "const value = a / b;",
+    ]) {
+      await enter(prefix + "\nfunction show() {\n}", 2, 1);
+    }
+  });
+
   it("keeps unfinished template text separate from recovered code delimiters", async () => {
     for (const source of ["const value = `{", "const value = `text {", "const value = `["])
       await enter(source, 0);

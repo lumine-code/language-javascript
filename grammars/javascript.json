@@ -15,6 +15,12 @@
     "tagsQuery": "javascript-tags.scm",
     "tagsQuerySupportsLocalPath": true,
     "injectionsQuery": "javascript-injections.scm",
+    // Whitespace alone cannot introduce a tagged template or JSDoc
+    // owner in a source that contains neither opening delimiter.
+    "injectionDelimiters": {
+      "byPolicy": { "content-words": "`" },
+      "byLanguage": { "jsdoc": "/**" }
+    },
     // Outside complete templates only switch labels can reindent rows
     // starting with a word, including when typing punctuation after it.
     // Braceless conditionals can match whole expressions.
