@@ -15,6 +15,13 @@
     "tagsQuery": "javascript-tags.scm",
     "tagsQuerySupportsLocalPath": true,
     "injectionsQuery": "javascript-injections.scm",
+    // Outside templates the only word triggers in javascript-indents.scm
+    // are switch labels. Braceless conditionals can match whole expressions.
+    "wordIndentation": {
+      "triggers": ["case", "default"],
+      "excludeCharacter": "`",
+      "disabledBy": "language-javascript.indentation.indentAfterBracelessIf"
+    },
     "contentEditPolicies": {
       "content-words": "../lib/content-edit-policy.js"
     }

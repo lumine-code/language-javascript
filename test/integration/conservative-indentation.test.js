@@ -105,6 +105,20 @@ describe("language-javascript conservative indentation", () => {
     assert.equal(editor.lineTextForBufferRow(1), "}");
   });
 
+  it("reindents complete switch labels but leaves ordinary words alone", async () => {
+    for (const [word, indent] of [
+      ["case", 2],
+      ["default", 2],
+      ["value", 6],
+    ]) {
+      await setText("switch (value) {\n      " + word.slice(0, -1) + "\n}");
+      editor.setCursorBufferPosition([1, Infinity]);
+      await editor.insertText(word.at(-1), { autoDecreaseIndent: true });
+      await editor.whenGrammarSettled();
+      assert.equal(editor.lineTextForBufferRow(1), " ".repeat(indent) + word);
+    }
+  });
+
   it("keeps speculative indentation available as an explicit preference", async () => {
     lumine.config.set("language-javascript.indentation.indentAfterBracelessIf", true);
     try {
