@@ -375,7 +375,7 @@
   object: (identifier) @support.object.builtin.js
     (#eq? @support.object.builtin.js "Array")
   property: (property_identifier) @support.function.builtin.js
-    (#match? @support.function.builtin.js "^(from|isArray|of)$")
+    (#match? @support.function.builtin.js "^(from|fromAsync|isArray|of)$")
     (#set! capture.final true))
 
 ; Date methods.
@@ -391,7 +391,7 @@
   object: (identifier) @support.object.builtin.js
     (#eq? @support.object.builtin.js "JSON")
   property: (property_identifier) @support.function.builtin.js
-    (#match? @support.function.builtin.js "^(parse|stringify)$")
+    (#match? @support.function.builtin.js "^(isRawJSON|parse|rawJSON|stringify)$")
     (#set! capture.final true))
 
 ; Math methods.
@@ -399,7 +399,7 @@
   object: (identifier) @support.object.builtin.js
     (#eq? @support.object.builtin.js "Math")
   property: (property_identifier) @support.function.builtin.js
-    (#match? @support.function.builtin.js "^(abs|acos|acosh|asin|asinh|atan|atanh|atan2|cbrt|ceil|clz32|cos|cosh|exp|expm1|floor|fround|hypot|imul|log|log1p|log10|log2|max|min|pow|random|round|sign|sin|sinh|sqrt|tan|tanh|trunc)$")
+    (#match? @support.function.builtin.js "^(abs|acos|acosh|asin|asinh|atan|atanh|atan2|cbrt|ceil|clz32|cos|cosh|exp|expm1|f16round|floor|fround|hypot|imul|log|log1p|log10|log2|max|min|pow|random|round|sign|sin|sinh|sqrt|tan|tanh|trunc)$")
     (#set! capture.final true))
 
 ; Object methods.
@@ -407,7 +407,7 @@
   object: (identifier) @support.object.builtin.js
     (#eq? @support.object.builtin.js "Object")
   property: (property_identifier) @support.function.builtin.js
-    (#match? @support.function.builtin.js "^(assign|create|defineProperty|defineProperties|entries|freeze|fromEntries|getOwnPropertyDescriptor|getOwnPropertyDescriptors|getOwnPropertyNames|getOwnPropertySymbols|getPrototypeOf|is|isExtensible|isFrozen|isSealed|keys|preventExtensions|seal|setPrototypeOf|values)$")
+    (#match? @support.function.builtin.js "^(assign|create|defineProperty|defineProperties|entries|freeze|fromEntries|getOwnPropertyDescriptor|getOwnPropertyDescriptors|getOwnPropertyNames|getOwnPropertySymbols|getPrototypeOf|groupBy|hasOwn|is|isExtensible|isFrozen|isSealed|keys|preventExtensions|seal|setPrototypeOf|values)$")
     (#set! capture.final true))
 
 ; Reflect methods.
