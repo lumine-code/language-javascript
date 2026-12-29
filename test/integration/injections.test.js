@@ -2,6 +2,8 @@ const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
+const layerInspection = require.resolve("../../spec/helpers/content-edit-inspection");
+const inspection = require.resolve("../../spec/helpers/grammar-inspection");
 const { Range } = require("lumine");
 
 describe("JavaScript Tree-sitter injections", () => {
@@ -14,23 +16,24 @@ describe("JavaScript Tree-sitter injections", () => {
     const editor = await lumine.workspace.open();
     editor.setGrammar(lumine.grammars.grammarForScopeName("source.js"));
     editor.setText(text);
-    await editor.languageMode.ready;
-    await editor.languageMode.atTransactionEnd();
+    await editor.whenGrammarSettled();
     return editor;
   }
 
-  function scopesAt(editor, needle) {
-    const index = editor.getText().indexOf(needle);
-    const point = editor.getBuffer().positionForCharacterIndex(index);
-    return editor.scopeDescriptorForBufferPosition(point).getScopesArray();
+  const layersFor = (editor) => editor.analyzeSyntax(layerInspection, "layers");
+  async function regexLayers(editor) {
+    const layers = await layersFor(editor);
+    return layers.filter(({ scopeName }) => scopeName === "source.regexp");
   }
-
-  function hyperlinkRanges(editor) {
-    return editor.languageMode
-      .getAllInjectionLayers()
-      .filter((layer) => layer.grammar.scopeName === "text.hyperlink")
-      .flatMap((layer) => layer.tree.rootNode.descendantsOfType("url"))
-      .map((node) => Range.fromObject(node.range));
+  async function scopesAt(editor, target) {
+    let point = target;
+    if (typeof target === "string") {
+      const index = editor.getText().indexOf(target);
+      assert.notEqual(index, -1, target);
+      point = editor.getBuffer().positionForCharacterIndex(index);
+    }
+    const [scope] = await editor.getScopeDescriptorsForBufferPositions([point]);
+    return scope.getScopesArray();
   }
 
   async function expectExactLink(editor, url) {
@@ -40,17 +43,13 @@ describe("JavaScript Tree-sitter injections", () => {
       buffer.positionForCharacterIndex(index),
       buffer.positionForCharacterIndex(index + url.length),
     );
-    assert.deepEqual(hyperlinkRanges(editor), [range]);
+    const links = await editor.analyzeSyntax(inspection, "hyperlinks");
+    assert.deepEqual(links, [range.serialize()]);
     assert.deepEqual(
       await editor.bufferRangeForScopeAtPosition(".markup.underline.link", range.start),
       range,
     );
-    assert.ok(
-      !editor
-        .scopeDescriptorForBufferPosition(range.end)
-        .getScopesArray()
-        .includes("markup.underline.link.hyperlink"),
-    );
+    assert.ok(!(await scopesAt(editor, range.end)).includes("markup.underline.link.hyperlink"));
     return range;
   }
 
@@ -62,13 +61,13 @@ describe("JavaScript Tree-sitter injections", () => {
         "\nconst after = true;",
     );
     try {
-      const jsdoc = editor.languageMode
-        .getAllInjectionLayers()
-        .find((layer) => layer.grammar.scopeName === "source.jsdoc");
-      assert.equal(jsdoc.tree.rootNode.hasError, true);
+      const jsdoc = await editor.analyzeSyntax(inspection, "jsdoc");
+      assert.equal(jsdoc.hasError, true);
       await expectExactLink(editor, url);
-      assert.ok(!scopesAt(editor, "Caltrans").includes("markup.underline.link.hyperlink"));
-      assert.ok(!scopesAt(editor, "const after").includes("markup.underline.link.hyperlink"));
+      assert.ok(!(await scopesAt(editor, "Caltrans")).includes("markup.underline.link.hyperlink"));
+      assert.ok(
+        !(await scopesAt(editor, "const after")).includes("markup.underline.link.hyperlink"),
+      );
     } finally {
       editor.destroy();
     }
@@ -79,11 +78,9 @@ describe("JavaScript Tree-sitter injections", () => {
     const url = "https://example.com/docs";
     const editor = await editorFor(`/** Read ${url}. */\nfunction example() {}`);
     try {
-      const jsdoc = editor.languageMode
-        .getAllInjectionLayers()
-        .find((layer) => layer.grammar.scopeName === "source.jsdoc");
-      assert.equal(jsdoc.tree.rootNode.hasError, false);
-      assert.equal(jsdoc.tree.rootNode.descendantsOfType("description").length, 1);
+      const jsdoc = await editor.analyzeSyntax(inspection, "jsdoc");
+      assert.equal(jsdoc.hasError, false);
+      assert.equal(jsdoc.descriptions, 1);
       await expectExactLink(editor, url);
     } finally {
       editor.destroy();
@@ -94,12 +91,9 @@ describe("JavaScript Tree-sitter injections", () => {
     await lumine.packages.activatePackage(packagePath("language-hyperlink"));
     const url = "https://example.com/manual.pdf?q=1&part=2#section";
     const editor = await editorFor(String.raw`/** Documentation: \href{${url}}{Manual} */`);
-    const jsdoc = () =>
-      editor.languageMode
-        .getAllInjectionLayers()
-        .find((layer) => layer.grammar.scopeName === "source.jsdoc");
+    const jsdoc = () => editor.analyzeSyntax(inspection, "jsdoc");
     try {
-      assert.equal(jsdoc().tree.rootNode.hasError, true);
+      assert.equal((await jsdoc()).hasError, true);
       let range = await expectExactLink(editor, url);
       editor.transact(() => {
         editor
@@ -108,27 +102,37 @@ describe("JavaScript Tree-sitter injections", () => {
         editor.getBuffer().delete(new Range(range.start.translate([0, -6]), range.start));
       });
       await editor.whenGrammarSettled();
-      assert.equal(jsdoc().tree.rootNode.hasError, false);
+      assert.equal((await jsdoc()).hasError, false);
       range = await expectExactLink(editor, url);
       editor.transact(() => {
         editor.getBuffer().insert(range.end, "}{Manual}");
         editor.getBuffer().insert(range.start, String.raw`\href{`);
       });
       await editor.whenGrammarSettled();
-      assert.equal(jsdoc().tree.rootNode.hasError, true);
+      assert.equal((await jsdoc()).hasError, true);
       await expectExactLink(editor, url);
-      assert.ok(!scopesAt(editor, "Manual").includes("markup.underline.link.hyperlink"));
+      assert.ok(!(await scopesAt(editor, "Manual")).includes("markup.underline.link.hyperlink"));
     } finally {
       editor.destroy();
     }
   });
 
-  it("keeps JSDoc annotations in their static description rules without duplicate comment layers", async () => {
+  async function annotationEditor() {
     await lumine.packages.activatePackage(packagePath("language-hyperlink"));
     await lumine.packages.activatePackage(packagePath("language-todo"));
-    const editor = await editorFor(
+    return editorFor(
       "/** TODO https://example.com/docs */\n// TODO https://example.com/code\n// ordinary comment\nconst plain = 'ordinary string';",
     );
+  }
+
+  it("keeps JSDoc annotations in their static description rules", async (t) => {
+    // The static rule index is private to the live injection point.
+    const execution = lumine.grammars.syntaxExecution;
+    t.after(() => {
+      lumine.grammars.syntaxExecution = execution;
+    });
+    lumine.grammars.syntaxExecution = "inline";
+    const editor = await annotationEditor();
     try {
       const layers = editor.languageMode.getAllInjectionLayers();
       const annotations = layers.filter((layer) =>
@@ -139,9 +143,23 @@ describe("JavaScript Tree-sitter injections", () => {
         annotations.every((layer) => layer.injectionPoint.patternIndex !== undefined),
         true,
       );
-      assert.ok(scopesAt(editor, "TODO").includes("storage.type.class.todo"));
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("resolves JSDoc annotations without duplicate comment layers", async () => {
+    const editor = await annotationEditor();
+    try {
+      const layers = await layersFor(editor);
+      for (const scope of ["text.hyperlink", "text.todo"]) {
+        assert.equal(layers.filter(({ scopeName }) => scopeName === scope).length, 2, scope);
+      }
+      assert.ok((await scopesAt(editor, "TODO")).includes("storage.type.class.todo"));
       assert.ok(
-        scopesAt(editor, "https://example.com/docs").includes("markup.underline.link.hyperlink"),
+        (await scopesAt(editor, "https://example.com/docs")).includes(
+          "markup.underline.link.hyperlink",
+        ),
       );
     } finally {
       editor.destroy();
@@ -151,11 +169,11 @@ describe("JavaScript Tree-sitter injections", () => {
   it("injects the shared regex grammar", async () => {
     const editor = await editorFor("const pattern = /^([a-z]+)$/;");
 
-    assert.ok(scopesAt(editor, "^").includes("keyword.control.anchor.regexp"));
+    assert.ok((await scopesAt(editor, "^")).includes("keyword.control.anchor.regexp"));
     assert.ok(
-      scopesAt(editor, "[").includes("punctuation.definition.character-class.begin.regexp"),
+      (await scopesAt(editor, "[")).includes("punctuation.definition.character-class.begin.regexp"),
     );
-    assert.ok(scopesAt(editor, "+").includes("keyword.operator.quantifier.regexp"));
+    assert.ok((await scopesAt(editor, "+")).includes("keyword.operator.quantifier.regexp"));
   });
 
   it("aggregates regex patterns into bounded injection layers", async () => {
@@ -164,72 +182,55 @@ describe("JavaScript Tree-sitter injections", () => {
       (_, index) => `const pattern_${index} = /^value_${index}+$/;`,
     ).join("\n");
     const editor = await editorFor(source);
-    const regexLayers = editor.languageMode
-      .getAllInjectionLayers()
-      .filter((layer) => layer.grammar.scopeName === "source.regexp");
+    const patterns = await regexLayers(editor);
 
-    assert.equal(regexLayers.length, 3);
+    assert.equal(patterns.length, 3);
     assert.deepEqual(
-      regexLayers.map((layer) => layer.getCurrentRanges().length).sort((a, b) => b - a),
+      patterns.map((layer) => layer.ranges.length).sort((a, b) => b - a),
       [128, 128, 44],
     );
     for (const index of [127, 128, 255, 256, 299]) {
       const offset = editor.getText().indexOf(`value_${index}+`) + `value_${index}`.length;
       const position = editor.getBuffer().positionForCharacterIndex(offset);
-      assert.ok(
-        editor
-          .scopeDescriptorForBufferPosition(position)
-          .getScopesArray()
-          .includes("keyword.operator.quantifier.regexp"),
-      );
+      assert.ok((await scopesAt(editor, position)).includes("keyword.operator.quantifier.regexp"));
     }
   });
 
   it("isolates unfinished patterns and combines them once repaired", async () => {
     const editor = await editorFor("const partial = /(/;\nconst safe = /x+/;\nconst other = /y*/;");
-    const regexLayers = () =>
-      editor.languageMode
-        .getAllInjectionLayers()
-        .filter((layer) => layer.grammar.scopeName === "source.regexp");
-    assert.equal(regexLayers().length, 2);
-    assert.ok(!scopesAt(editor, "const safe").includes("meta.group.capturing.regexp"));
-    assert.ok(scopesAt(editor, "+").includes("keyword.operator.quantifier.regexp"));
+    assert.equal((await regexLayers(editor)).length, 2);
+    assert.ok(!(await scopesAt(editor, "const safe")).includes("meta.group.capturing.regexp"));
+    assert.ok((await scopesAt(editor, "+")).includes("keyword.operator.quantifier.regexp"));
     const buffer = editor.getBuffer();
     const index = editor.getText().indexOf("(");
     buffer.setTextInRange(
       [buffer.positionForCharacterIndex(index), buffer.positionForCharacterIndex(index + 1)],
       "()",
     );
-    await editor.languageMode.atTransactionEnd();
-    assert.equal(regexLayers().length, 1);
-    assert.ok(!scopesAt(editor, "const safe").includes("meta.group.capturing.regexp"));
+    await editor.whenGrammarSettled();
+    assert.equal((await regexLayers(editor)).length, 1);
+    assert.ok(!(await scopesAt(editor, "const safe")).includes("meta.group.capturing.regexp"));
   });
 
   it("checks literal flags before combining patterns", async () => {
     const editor = await editorFor(
       "const partial = /x/gg;\nconst safe = /y+/;\nconst other = /z*/;",
     );
-    const regexLayers = () =>
-      editor.languageMode
-        .getAllInjectionLayers()
-        .filter((layer) => layer.grammar.scopeName === "source.regexp");
-    assert.equal(regexLayers().length, 2);
+    assert.equal((await regexLayers(editor)).length, 2);
     const buffer = editor.getBuffer();
     const index = editor.getText().indexOf("gg");
     buffer.setTextInRange(
       [buffer.positionForCharacterIndex(index), buffer.positionForCharacterIndex(index + 2)],
       "g",
     );
-    await editor.languageMode.atTransactionEnd();
-    assert.equal(regexLayers().length, 1);
+    await editor.whenGrammarSettled();
+    assert.equal((await regexLayers(editor)).length, 1);
   });
 
   it("keeps very large patterns outside synchronous combination validation", async () => {
     const editor = await editorFor(`const large = /${"a".repeat(17000)}/;\nconst safe = /x+/;`);
-    const regexLayers = editor.languageMode
-      .getAllInjectionLayers()
-      .filter((layer) => layer.grammar.scopeName === "source.regexp");
-    assert.equal(regexLayers.length, 2);
+    const patterns = await regexLayers(editor);
+    assert.equal(patterns.length, 2);
   });
 
   it("preserves literal boundaries around legacy escapes and numeric backreferences", async () => {
@@ -245,15 +246,12 @@ describe("JavaScript Tree-sitter injections", () => {
         const index = editor.getText().indexOf("const b");
         const position = editor.getBuffer().positionForCharacterIndex(index);
         assert.ok(
-          !editor
-            .scopeDescriptorForBufferPosition(position)
-            .getScopesArray()
-            .includes("constant.character.escape.backslash.regexp"),
+          !(await scopesAt(editor, position)).includes(
+            "constant.character.escape.backslash.regexp",
+          ),
         );
-        const regexLayers = editor.languageMode
-          .getAllInjectionLayers()
-          .filter((layer) => layer.grammar.scopeName === "source.regexp");
-        assert.equal(regexLayers.length, 2);
+        const patterns = await regexLayers(editor);
+        assert.equal(patterns.length, 2);
         editor.destroy();
       }
     }
@@ -262,11 +260,11 @@ describe("JavaScript Tree-sitter injections", () => {
   it("isolates grammar features that cannot safely share regex recovery", async () => {
     for (const literal of [String.raw`/[[a-z]--[aeiou]]/v`, "/(?<ż>a)/u", String.raw`/\k<ż>/`]) {
       const editor = await editorFor(`const a = ${literal}; const safe = /x+/;`);
-      const regexLayers = editor.languageMode
-        .getAllInjectionLayers()
-        .filter((layer) => layer.grammar.scopeName === "source.regexp");
-      assert.equal(regexLayers.length, 2);
-      assert.ok(!scopesAt(editor, "const safe").includes("meta.group.capturing.named.regexp"));
+      const patterns = await regexLayers(editor);
+      assert.equal(patterns.length, 2);
+      assert.ok(
+        !(await scopesAt(editor, "const safe")).includes("meta.group.capturing.named.regexp"),
+      );
       editor.destroy();
     }
   });
@@ -274,7 +272,7 @@ describe("JavaScript Tree-sitter injections", () => {
   it("injects JSDoc into documentation comments", async () => {
     const editor = await editorFor("/** @param {string} name */\nfunction greet(name) {}");
 
-    assert.ok(scopesAt(editor, "@param").includes("keyword.other.tag.jsdoc.js"));
+    assert.ok((await scopesAt(editor, "@param")).includes("keyword.other.tag.jsdoc.js"));
   });
 
   it("keeps template fragments together and rechecks the tag outside their content", async () => {
@@ -283,21 +281,22 @@ describe("JavaScript Tree-sitter injections", () => {
     }
     const editor = await editorFor("const view = HTML`<section>${name}</section>`;");
     try {
-      const layers = () => editor.languageMode.getAllInjectionLayers();
-      assert.equal(layers().length, 1);
-      assert.equal(layers()[0].grammar.scopeName, "text.html.basic");
-      assert.equal(layers()[0].getCurrentRanges().length, 2);
-      assert.ok(!scopesAt(editor, "name").includes("text.html.basic"));
+      let layers = await layersFor(editor);
+      assert.equal(layers.length, 1);
+      assert.equal(layers[0].scopeName, "text.html.basic");
+      assert.equal(layers[0].ranges.length, 2);
+      assert.ok(!(await scopesAt(editor, "name")).includes("text.html.basic"));
       const buffer = editor.getBuffer();
       const index = editor.getText().indexOf("HTML");
       buffer.setTextInRange(
         [buffer.positionForCharacterIndex(index), buffer.positionForCharacterIndex(index + 4)],
         "css",
       );
-      await editor.languageMode.atGrammarSettlement();
-      assert.equal(layers().length, 1);
-      assert.equal(layers()[0].grammar.scopeName, "source.css");
-      assert.equal(layers()[0].getCurrentRanges().length, 2);
+      await editor.whenGrammarSettled();
+      layers = await layersFor(editor);
+      assert.equal(layers.length, 1);
+      assert.equal(layers[0].scopeName, "source.css");
+      assert.equal(layers[0].ranges.length, 2);
     } finally {
       editor.destroy();
     }
@@ -309,13 +308,13 @@ describe("JavaScript Tree-sitter injections", () => {
       "const first = styled.graphql`color: red;`;\nconst second = css(options)`a{}`;\nconst excluded = styled\n.div`a{}`;",
     );
     try {
-      const layers = editor.languageMode.getAllInjectionLayers();
+      const layers = await layersFor(editor);
       assert.equal(layers.length, 2);
       assert.deepEqual(
-        layers.map((layer) => layer.grammar.scopeName),
+        layers.map((layer) => layer.scopeName),
         ["source.css", "source.css"],
       );
-      assert.ok(scopesAt(editor, "color").includes("source.css"));
+      assert.ok((await scopesAt(editor, "color")).includes("source.css"));
     } finally {
       editor.destroy();
     }
@@ -325,15 +324,15 @@ describe("JavaScript Tree-sitter injections", () => {
     await lumine.packages.activatePackage(packagePath("language-html"));
     const editor = await editorFor("element.innerHTML = `<b>${name}</b>`;");
     try {
-      assert.equal(editor.languageMode.getAllInjectionLayers().length, 1);
+      assert.equal((await layersFor(editor)).length, 1);
       const buffer = editor.getBuffer();
       const index = editor.getText().indexOf("innerHTML");
       buffer.setTextInRange(
         [buffer.positionForCharacterIndex(index), buffer.positionForCharacterIndex(index + 9)],
         "textContent",
       );
-      await editor.languageMode.atGrammarSettlement();
-      assert.equal(editor.languageMode.getAllInjectionLayers().length, 0);
+      await editor.whenGrammarSettled();
+      assert.equal((await layersFor(editor)).length, 0);
     } finally {
       editor.destroy();
     }

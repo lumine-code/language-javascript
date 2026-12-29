@@ -1,5 +1,6 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
+const inspection = require.resolve("../../spec/helpers/grammar-inspection");
 describe("JavaScript native console method scopes", () => {
   let editor;
 
@@ -18,9 +19,9 @@ describe("JavaScript native console method scopes", () => {
   async function scopesFor(method) {
     editor.setText(`console.${method}();\n`);
     assert.equal(await editor.whenGrammarSettled(), true);
-    const root = editor.getSyntaxNodeAtBufferPosition([0, 0], (node) => !node.parent);
-    assert.equal(root.hasError, false);
-    return editor.scopeDescriptorForBufferPosition([0, 9]).getScopesArray();
+    assert.equal(await editor.analyzeSyntax(inspection, "hasError"), false);
+    const [scope] = await editor.getScopeDescriptorsForBufferPositions([[0, 9]]);
+    return scope.getScopesArray();
   }
 
   it("recognizes group, groupEnd and info as separate built-in console methods", async () => {

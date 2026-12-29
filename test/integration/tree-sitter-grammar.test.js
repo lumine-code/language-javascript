@@ -1,14 +1,13 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
+const inspection = require.resolve("../../spec/helpers/grammar-inspection");
 const fs = require("fs");
 const path = require("path");
-const { Point } = require("lumine");
 
 const highlightsPath = path.join(__dirname, "../..", "grammars", "javascript-highlights.scm");
 
 describe("WASM Tree-sitter JavaScript grammar", () => {
   let editor;
-  let languageMode;
 
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-javascript");
@@ -19,28 +18,22 @@ describe("WASM Tree-sitter JavaScript grammar", () => {
   async function setUp(text) {
     editor = await lumine.workspace.open("structural-highlights.js");
     editor.setText(text);
-    languageMode = editor.getBuffer().languageMode;
     await editor.whenGrammarSettled();
   }
 
-  function scopesAt(row, text, occurrence = 0) {
+  function positionOf([row, text, occurrence]) {
     const line = editor.lineTextForBufferRow(row);
     let column = -1;
     for (let i = 0; i <= occurrence; i++) column = line.indexOf(text, column + 1);
     assert.notEqual(column, -1);
-    return editor.scopeDescriptorForBufferPosition([row, column]).getScopesArray();
+    return [row, column];
   }
 
-  function capturesForRows(startRow, endRow) {
-    const options =
-      startRow == null
-        ? undefined
-        : {
-            startPosition: new Point(startRow, 0),
-            endPosition: new Point(endRow, 0),
-          };
-    const layer = languageMode.rootLanguageLayer;
-    return layer.queries.highlightsQuery.captures(layer.tree.rootNode, options);
+  function rawCaptures(startRow, endRow) {
+    return editor.analyzeSyntax(inspection, "highlights", {
+      start: [startRow, 0],
+      end: [endRow, 0],
+    });
   }
 
   it("passes grammar tests", async () => {
@@ -101,48 +94,51 @@ const emptySingle = '';
 const emptyDouble = "";
 const emptyTemplate = \`\`;`);
 
-    assert.ok(
-      scopesAt(0, "(").includes("punctuation.definition.parameters.begin.bracket.round.js"),
-    );
-    assert.ok(scopesAt(0, ")").includes("punctuation.definition.parameters.end.bracket.round.js"));
-    assert.ok(scopesAt(1, "{").includes("punctuation.definition.object.begin.bracket.curly.js"));
-    assert.ok(scopesAt(1, "}").includes("punctuation.definition.object.end.bracket.curly.js"));
-    assert.ok(scopesAt(1, "[").includes("punctuation.definition.array.begin.bracket.square.js"));
-    assert.ok(scopesAt(1, "]").includes("punctuation.definition.array.end.bracket.square.js"));
-    assert.ok(scopesAt(1, "shorthand").includes("entity.other.attribute-name.shorthand.js"));
-    assert.ok(
-      scopesAt(2, "[").includes("punctuation.definition.computed-property.begin.bracket.square.js"),
-    );
-    assert.ok(
-      scopesAt(2, "]").includes("punctuation.definition.computed-property.end.bracket.square.js"),
-    );
-    assert.ok(
-      scopesAt(3, "[").includes("punctuation.definition.subscript.begin.bracket.square.js"),
-    );
-    assert.ok(scopesAt(3, "]").includes("punctuation.definition.subscript.end.bracket.square.js"));
-    assert.ok(scopesAt(4, "[").includes("punctuation.definition.array.begin.bracket.square.js"));
-    assert.ok(scopesAt(4, "]").includes("punctuation.definition.array.end.bracket.square.js"));
-    assert.ok(scopesAt(4, ",").includes("punctuation.separator.comma.js"));
-    assert.ok(!scopesAt(4, ",").includes("punctuation.separator.array.comma.js"));
-    assert.ok(scopesAt(5, "(").includes("punctuation.definition.arguments.begin.bracket.round.js"));
-    assert.ok(scopesAt(5, ")").includes("punctuation.definition.arguments.end.bracket.round.js"));
-    assert.ok(scopesAt(7, "'", 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(7, "'", 1).includes("punctuation.definition.string.end.js"));
-    assert.ok(scopesAt(8, '"', 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(8, '"', 1).includes("punctuation.definition.string.end.js"));
-    assert.ok(scopesAt(9, "`", 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(9, "`", 1).includes("punctuation.definition.string.end.js"));
-    assert.ok(scopesAt(10, "/", 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(10, "/", 1).includes("punctuation.definition.string.end.js"));
-    assert.ok(scopesAt(11, "Namespace.Widget").includes("entity.name.tag.jsx.js"));
-    assert.ok(!scopesAt(11, "Namespace.Widget").includes("support.other.object.js"));
-    assert.ok(scopesAt(11, "ns:").includes("meta.attribute-namespace.jsx.js"));
-    assert.ok(scopesAt(12, "'", 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(12, "'", 1).includes("punctuation.definition.string.end.js"));
-    assert.ok(scopesAt(13, '"', 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(13, '"', 1).includes("punctuation.definition.string.end.js"));
-    assert.ok(scopesAt(14, "`", 0).includes("punctuation.definition.string.begin.js"));
-    assert.ok(scopesAt(14, "`", 1).includes("punctuation.definition.string.end.js"));
+    const checks = [
+      [0, "(", 0, "punctuation.definition.parameters.begin.bracket.round.js"],
+      [0, ")", 0, "punctuation.definition.parameters.end.bracket.round.js"],
+      [1, "{", 0, "punctuation.definition.object.begin.bracket.curly.js"],
+      [1, "}", 0, "punctuation.definition.object.end.bracket.curly.js"],
+      [1, "[", 0, "punctuation.definition.array.begin.bracket.square.js"],
+      [1, "]", 0, "punctuation.definition.array.end.bracket.square.js"],
+      [1, "shorthand", 0, "entity.other.attribute-name.shorthand.js"],
+      [2, "[", 0, "punctuation.definition.computed-property.begin.bracket.square.js"],
+      [2, "]", 0, "punctuation.definition.computed-property.end.bracket.square.js"],
+      [3, "[", 0, "punctuation.definition.subscript.begin.bracket.square.js"],
+      [3, "]", 0, "punctuation.definition.subscript.end.bracket.square.js"],
+      [4, "[", 0, "punctuation.definition.array.begin.bracket.square.js"],
+      [4, "]", 0, "punctuation.definition.array.end.bracket.square.js"],
+      [4, ",", 0, "punctuation.separator.comma.js"],
+      [4, ",", 0, "punctuation.separator.array.comma.js", false],
+      [5, "(", 0, "punctuation.definition.arguments.begin.bracket.round.js"],
+      [5, ")", 0, "punctuation.definition.arguments.end.bracket.round.js"],
+      [7, "'", 0, "punctuation.definition.string.begin.js"],
+      [7, "'", 1, "punctuation.definition.string.end.js"],
+      [8, '"', 0, "punctuation.definition.string.begin.js"],
+      [8, '"', 1, "punctuation.definition.string.end.js"],
+      [9, "`", 0, "punctuation.definition.string.begin.js"],
+      [9, "`", 1, "punctuation.definition.string.end.js"],
+      [10, "/", 0, "punctuation.definition.string.begin.js"],
+      [10, "/", 1, "punctuation.definition.string.end.js"],
+      [11, "Namespace.Widget", 0, "entity.name.tag.jsx.js"],
+      [11, "Namespace.Widget", 0, "support.other.object.js", false],
+      [11, "ns:", 0, "meta.attribute-namespace.jsx.js"],
+      [12, "'", 0, "punctuation.definition.string.begin.js"],
+      [12, "'", 1, "punctuation.definition.string.end.js"],
+      [13, '"', 0, "punctuation.definition.string.begin.js"],
+      [13, '"', 1, "punctuation.definition.string.end.js"],
+      [14, "`", 0, "punctuation.definition.string.begin.js"],
+      [14, "`", 1, "punctuation.definition.string.end.js"],
+    ];
+    const descriptors = await editor.getScopeDescriptorsForBufferPositions(checks.map(positionOf));
+    for (const [index, [row, text, occurrence, scope, expected = true]] of checks.entries()) {
+      const scopes = descriptors[index].getScopesArray();
+      assert.equal(
+        scopes.includes(scope),
+        expected,
+        [row, text, occurrence, scope, scopes].join(" "),
+      );
+    }
   });
 
   it("keeps leaf-rooted captures viewport-local", async () => {
@@ -156,27 +152,27 @@ const emptyTemplate = \`\`;`);
   );
 }`);
 
-    const parameterCaptures = capturesForRows(2, 4).filter((capture) =>
+    const parameterCaptures = (await rawCaptures(2, 4)).filter((capture) =>
       capture.name.startsWith("punctuation.definition.parameters."),
     );
     assert.deepEqual(
-      parameterCaptures.map((capture) => capture.node.startPosition.row),
+      parameterCaptures.map((capture) => capture.row),
       [3],
     );
     assert.equal(
-      parameterCaptures.every((capture) => capture.node.startPosition.row >= 2),
+      parameterCaptures.every((capture) => capture.row >= 2),
       true,
     );
 
-    const argumentCaptures = capturesForRows(6, 8).filter((capture) =>
+    const argumentCaptures = (await rawCaptures(6, 8)).filter((capture) =>
       capture.name.startsWith("punctuation.definition.arguments."),
     );
     assert.deepEqual(
-      argumentCaptures.map((capture) => capture.node.startPosition.row),
+      argumentCaptures.map((capture) => capture.row),
       [7],
     );
     assert.equal(
-      argumentCaptures.every((capture) => capture.node.startPosition.row >= 6),
+      argumentCaptures.every((capture) => capture.row >= 6),
       true,
     );
   });
@@ -185,7 +181,7 @@ const emptyTemplate = \`\`;`);
     const values = Array.from({ length: 1600 }, (_, index) => index).join(",");
     await setUp(`const values = [${values}];`);
 
-    const commaCaptures = capturesForRows(0, 1).filter((capture) =>
+    const commaCaptures = (await rawCaptures(0, 1)).filter((capture) =>
       capture.name.startsWith("punctuation.separator"),
     );
     assert.equal(commaCaptures.length, 1599);
@@ -201,7 +197,7 @@ const emptyTemplate = \`\`;`);
     lines.push("};");
     await setUp(lines.join("\r\n"));
 
-    const tileCaptures = capturesForRows(2998, 3004);
+    const tileCaptures = await rawCaptures(2998, 3004);
     assert.ok(tileCaptures.length <= 80);
   });
 
@@ -213,15 +209,12 @@ const emptyTemplate = \`\`;`);
     lines.push(") {}");
     await setUp(lines.join("\r\n"));
 
-    const tileCaptures = capturesForRows(2998, 3004);
+    const tileCaptures = await rawCaptures(2998, 3004);
     assert.ok(tileCaptures.length <= 64);
     assert.equal(
       tileCaptures
         .filter((capture) => capture.name.startsWith("variable.parameter"))
-        .every(
-          (capture) =>
-            capture.node.startPosition.row >= 2998 && capture.node.startPosition.row < 3004,
-        ),
+        .every((capture) => capture.row >= 2998 && capture.row < 3004),
       true,
     );
   });
@@ -232,17 +225,14 @@ const emptyTemplate = \`\`;`);
     lines.push("`;");
     await setUp(lines.join("\r\n"));
 
-    const tileCaptures = capturesForRows(2998, 3004);
+    const tileCaptures = await rawCaptures(2998, 3004);
     assert.ok(tileCaptures.length <= 72);
     const substitutions = tileCaptures.filter((capture) =>
       capture.name.startsWith("punctuation.section.embedded."),
     );
     assert.ok(substitutions.length > 0);
     assert.equal(
-      substitutions.every(
-        (capture) =>
-          capture.node.startPosition.row >= 2998 && capture.node.startPosition.row < 3004,
-      ),
+      substitutions.every((capture) => capture.row >= 2998 && capture.row < 3004),
       true,
     );
   });
@@ -252,16 +242,16 @@ const emptyTemplate = \`\`;`);
     for (let i = 0; i < 6000; i++) lines.push(`  property_${i}={value_${i}}`);
     lines.push(">content</Component>;");
     await setUp(lines.join("\r\n"));
-    assert.equal(languageMode.tree.rootNode.hasError, false);
+    assert.equal(await editor.analyzeSyntax(inspection, "hasError"), false);
 
     const startRow = 2998;
     const endRow = startRow + 6;
-    const tileCaptures = capturesForRows(startRow, endRow);
+    const tileCaptures = await rawCaptures(startRow, endRow);
     assert.ok(tileCaptures.length <= 96);
     assert.equal(
       tileCaptures
         .filter(({ name }) => !name.startsWith("meta."))
-        .every(({ node }) => node.startPosition.row >= startRow && node.startPosition.row < endRow),
+        .every(({ row }) => row >= startRow && row < endRow),
       true,
     );
   });
@@ -272,15 +262,12 @@ const emptyTemplate = \`\`;`);
     objectLines.push("} = source;");
     await setUp(objectLines.join("\r\n"));
 
-    let tileCaptures = capturesForRows(2998, 3004);
+    let tileCaptures = await rawCaptures(2998, 3004);
     assert.ok(tileCaptures.length <= 100);
     assert.equal(
       tileCaptures
         .filter((capture) => capture.name.includes("assignment.destructuring"))
-        .every(
-          (capture) =>
-            capture.node.startPosition.row >= 2998 && capture.node.startPosition.row < 3004,
-        ),
+        .every((capture) => capture.row >= 2998 && capture.row < 3004),
       true,
     );
 
@@ -289,15 +276,12 @@ const emptyTemplate = \`\`;`);
     arrayLines.push("] = source;");
     await setUp(arrayLines.join("\r\n"));
 
-    tileCaptures = capturesForRows(2998, 3004);
+    tileCaptures = await rawCaptures(2998, 3004);
     assert.ok(tileCaptures.length <= 64);
     assert.equal(
       tileCaptures
         .filter((capture) => capture.name.includes("assignment.destructuring"))
-        .every(
-          (capture) =>
-            capture.node.startPosition.row >= 2998 && capture.node.startPosition.row < 3004,
-        ),
+        .every((capture) => capture.row >= 2998 && capture.row < 3004),
       true,
     );
   });

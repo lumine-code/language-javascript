@@ -1,5 +1,6 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
+const inspection = require.resolve("../../spec/helpers/grammar-inspection");
 const path = require("path");
 
 describe("JavaScript symbol queries", () => {
@@ -18,10 +19,8 @@ describe("JavaScript symbol queries", () => {
     editor.setGrammar(grammar);
     editor.setText(text);
     await editor.whenGrammarSettled();
-    const root = editor.getSyntaxNodeAtBufferPosition([0, 0], (node) => !node.parent);
-    assert.equal(root.hasError, false);
-    const groups = await editor.getGrammarQueryCaptureGroups("tagsQuery");
-    return groups.find((group) => group.grammar === grammar).captures;
+    assert.equal(await editor.analyzeSyntax(inspection, "hasError"), false);
+    return editor.analyzeSyntax(inspection, "tags");
   }
 
   it("preserves declaration names, method context and call references after comments", async () => {
@@ -43,7 +42,7 @@ describe("JavaScript symbol queries", () => {
       ].join("\n"),
     );
     assert.deepEqual(
-      result.filter(({ name }) => name === "name").map(({ node }) => node.text),
+      result.filter(({ name }) => name === "name").map(({ text }) => text),
       [
         "Example",
         "method",
@@ -70,10 +69,7 @@ describe("JavaScript symbol queries", () => {
       ],
     );
     const method = result.find(({ name }) => name === "definition.method");
-    assert.equal(
-      method.setProperties["symbol.contextNode"],
-      "parent.parent.parent.firstNamedChild",
-    );
+    assert.equal(method.contextNode, "parent.parent.parent.firstNamedChild");
     assert.equal(result.filter(({ name }) => name === "reference.call").length, 2);
     assert.equal(result.filter(({ name }) => name === "reference.class").length, 1);
   });
@@ -102,6 +98,6 @@ describe("JavaScript symbol queries", () => {
       result.map(({ name }) => name),
       ["definition.function", "name"],
     );
-    assert.equal(result.find(({ name }) => name === "name").node.text, "value");
+    assert.equal(result.find(({ name }) => name === "name").text, "value");
   });
 });
