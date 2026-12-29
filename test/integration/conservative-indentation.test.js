@@ -121,6 +121,8 @@ describe("language-javascript conservative indentation", () => {
       ["case", 2],
       ["default", 2],
       ["value", 6],
+      ["łódź", 6],
+      ["συν", 6],
     ]) {
       await setText("switch (value) {\n      " + word.slice(0, -1) + "\n}");
       editor.setCursorBufferPosition([1, Infinity]);
@@ -128,6 +130,34 @@ describe("language-javascript conservative indentation", () => {
       await editor.whenGrammarSettled();
       assert.equal(editor.lineTextForBufferRow(1), " ".repeat(indent) + word);
     }
+  });
+
+  it("keeps Unicode names separate from a closing JSX tag after a template", async () => {
+    const source = "const title = `Δ`;\nconst view = <Box>\n    {ł}\n    </Box";
+    await setText(source);
+    editor.setCursorBufferPosition([2, 6]);
+    await editor.insertText("ódź", { autoDecreaseIndent: true });
+    await editor.whenGrammarSettled();
+    assert.equal(editor.lineTextForBufferRow(2), "    {łódź}");
+    editor.setCursorBufferPosition([3, Infinity]);
+    await editor.insertText(">", { autoDecreaseIndent: true });
+    await editor.whenGrammarSettled();
+    assert.equal(editor.lineTextForBufferRow(3), "</Box>");
+    editor.undo();
+    editor.undo();
+    assert.equal(editor.getText(), source);
+  });
+
+  it("balances inline JSX and aligns a completed nested tag to its opener", async () => {
+    await enter("const view = <Box></Box>;", 0);
+    await setText("const view = <Box>\n  <Row>\n        {value}\n        </Ro");
+    editor.setCursorBufferPosition([3, Infinity]);
+    await editor.insertText("w", { autoDecreaseIndent: true });
+    await editor.whenGrammarSettled();
+    assert.equal(editor.lineTextForBufferRow(3), "        </Row");
+    await editor.insertText(">", { autoDecreaseIndent: true });
+    await editor.whenGrammarSettled();
+    assert.equal(editor.lineTextForBufferRow(3), "  </Row>");
   });
 
   it("keeps indented expressions next to a tagged template and respects its delimiters", async () => {
