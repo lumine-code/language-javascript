@@ -1,5 +1,6 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 
 describe("language-javascript conservative indentation", () => {
@@ -30,6 +31,32 @@ describe("language-javascript conservative indentation", () => {
     assert.equal(editor.lineTextForBufferRow(row + 1), " ".repeat(expected), source);
     assert.equal(editor.getCursorBufferPosition().column, expected, source);
   }
+
+  it("aligns the closing brace of a long block independently of object braces", async () => {
+    const lines = [
+      "  function read() {",
+      "    const options = {",
+      "          key: 42,",
+      "         };",
+      ...Array.from({ length: 256 }, () => "    use(options);"),
+      "        finish();",
+      "         }",
+    ];
+    await setText(lines.join("\n"));
+    await editor.autoIndentBufferRows(3, 3);
+    assert.equal(editor.lineTextForBufferRow(3), "        };");
+    const last = lines.length - 1;
+    await editor.autoIndentBufferRows(last, last);
+    assert.equal(editor.lineTextForBufferRow(last), "  }");
+  });
+
+  it("keeps the closing brace query independent of the number of statements", () => {
+    const query = fs.readFileSync(
+      path.resolve(__dirname, "../../grammars/javascript-indents.scm"),
+      "utf8",
+    );
+    assert.doesNotMatch(query, /\(statement_block\s+"}"\s+@match\b/);
+  });
 
   it("keeps ambiguous continuations at the current indentation by default", async () => {
     for (const source of [
